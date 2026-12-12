@@ -21,6 +21,8 @@ always @* begin
         assert(!( |in_flight ));
     end
     if(enabled) assert(applied);
+    // Video can resume before the first post-reset system edge.
+    if(sys_reset[1]) assert(!applied && !enabled && !acknowledged && req_sync==0);
 end
 reg seen_edge=0;
 always @(posedge vid_clk) begin
