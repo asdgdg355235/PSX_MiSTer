@@ -1,0 +1,11 @@
+[options]
+mode prove
+multiclock on
+[engines]
+abc pdr
+[script]
+read -formal component_upload.sv upload_formal.sv
+prep -top upload_formal -flatten
+[files]
+sys/component_upload.sv
+tests/upload_formal.sv

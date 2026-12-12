@@ -1,0 +1,10 @@
+[options]
+mode prove
+[engines]
+abc pdr
+[script]
+read -formal native_vs_guard.v guard_formal.sv
+prep -top guard_formal -flatten
+[files]
+sys/native_vs_guard.v
+tests/analog/guard_formal.sv
