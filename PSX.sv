@@ -1,3 +1,4 @@
+`include "sys/component_config.vh"
 //============================================================================
 //  PSX
 //  Copyright (C) 2019 Robert Peip
@@ -25,8 +26,22 @@ module emu
 	`include "sys/emu_ports.vh"
 );
 
+// Ignore saved HDMI options locally. Keep the status readback unchanged.
+`ifdef MISTER_ANALOG_ONLY
+wire bob_mode = 0, fb_mode = 0, fb_color = 0, vram_view = 0;
+wire force_480p = 0, sync_hdmi = 0;
+wire ff_latch = 0, fast_forward = 0, FFrequest = 0;
+wire display_fb = 0, display_24 = 0;
+assign VGA_DISABLE = 1'b0;
+`else
+wire bob_mode = status[41], fb_mode = status[14], fb_color = status[10], vram_view = status[11];
+wire force_480p = status[89], sync_hdmi = status[60];
+wire display_fb = fb_mode || video_fbmode;
+wire display_24 = fb_color || video_fb24;
+`endif
+
 assign HDMI_FREEZE = 1'b0;
-assign HDMI_BOB_DEINT = status[41];
+assign HDMI_BOB_DEINT = bob_mode;
 
 assign ADC_BUS  = 'Z;
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
@@ -48,11 +63,11 @@ wire [11:0] DisplayHeight;
 wire [ 9:0] DisplayOffsetX;
 wire [ 8:0] DisplayOffsetY;
 
-assign FB_BASE    = status[11] ? 32'h30000000 : {8'h30, frameindex, DisplayOffsetY, DisplayOffsetX, 1'b0};
-assign FB_EN      = (status[14] || video_fbmode);
-assign FB_FORMAT  = (status[10] || video_fb24) ? 5'b00101 : 5'b01100;
-assign FB_WIDTH   = status[11] ? 12'd1024 : DisplayWidth;
-assign FB_HEIGHT  = status[11] ? 12'd512  : DisplayHeight;
+assign FB_BASE    = vram_view ? 32'h30000000 : {8'h30, frameindex, DisplayOffsetY, DisplayOffsetX, 1'b0};
+assign FB_EN      = display_fb;
+assign FB_FORMAT  = display_24 ? 5'b00101 : 5'b01100;
+assign FB_WIDTH   = vram_view ? 12'd1024 : DisplayWidth;
+assign FB_HEIGHT  = vram_view ? 12'd512  : DisplayHeight;
 assign FB_STRIDE  = 14'd2048;
 assign FB_FORCE_BLANK = 0;
 
@@ -106,10 +121,18 @@ pll_cfg pll_cfg
 );
 
 
+`ifndef MISTER_ANALOG_ONLY
 wire FFrequest = joy[17] && ~FB_LL && ~DIRECT_VIDEO;
+`endif
 wire syncVideoOut = 0; //status[57] && ~FB_LL && ~DIRECT_VIDEO;
 wire syncVideoClock = 0; //status[56] && ~FB_LL && ~DIRECT_VIDEO;
 
+`ifdef PSX_COMPONENT_ACTIVE
+// Flush the encoder across video PLL reconfiguration without erasing the table.
+reg changing_clock = 0;
+assign COMPONENT_BLANK = changing_clock;
+assign COMPONENT_NATIVE = !display_fb;
+`endif
 always @(posedge CLK_50M) begin : cfg_block
 	reg pald = 0, pald2 = 0;
 	reg pdbg = 0, pdbg2 = 0;
@@ -125,6 +148,10 @@ always @(posedge CLK_50M) begin : cfg_block
 	pffw  <= fast_forward;
 	pffw2 <= pffw;
 
+`ifdef PSX_COMPONENT_ACTIVE
+	if (pald2 != pald || pdbg2 != pdbg || pffw2 != pffw) changing_clock <= 1;
+	else if (!state && !cfg_waitrequest) changing_clock <= 0;
+`endif
 	cfg_write <= 0;
 	if(pald2 != pald || pdbg2 != pdbg || pffw2 != pffw) state <= 1;
 
@@ -155,6 +182,7 @@ always @(posedge CLK_50M) begin : cfg_block
 	end
 end
 
+`ifndef MISTER_ANALOG_ONLY
 reg fast_forward;
 reg ff_latch;
 
@@ -185,6 +213,7 @@ always @(posedge clk_1x) begin : ffwd
 	fast_forward <= (FFrequest | ff_latch);
 end
 
+`endif
 wire reset_or = RESET | buttons[1] | status[0] | bios_download | exe_download | cdDownloadReset;
 
 ////////////////////////////  HPS I/O  //////////////////////////////////
@@ -241,15 +270,19 @@ parameter CONF_STR = {
 	"d5P1O[4:3],Vertical Crop,Off,On(224/270),On(216/256);",
 	"P1O[67],Horizontal Crop,Off,On;",
 	"P1O[61],Black Transitions,On,Off;",
+`ifndef MISTER_ANALOG_ONLY
 	"P1O[41],Deinterlacing,Weave,Bob;",
 	"P1O[60],Sync 480i for HDMI,Off,On;",
+`endif
 	"P1O[24],Rotate,Off,On;",
 	"P1-;",
 	"P1O[22],Dithering,On,Off;",
 	"DEP1O[84],Render 24 Bit,Off,On;",
 	"P1O[73],Dither 24 Bit for VGA,Off,On;",
 	"P1-;",
+`ifndef MISTER_ANALOG_ONLY
 	"P1O[89],480i to 480p Hack,Off,On;",
+`endif
 	"P1O[54:53],Widescreen Hack,Off,3:2,5:3,16:9;",
 	"P1O[82:81],Texture Filter,Off,All Polygon,Dithered,Dith+Shaded;",
 	"hDP1O[87:86],Filter Strength,25%,50%,75%,100%;",
@@ -283,9 +316,11 @@ parameter CONF_STR = {
 	"h3-;",
 	"h3P3,Debug;",
 	"h3P3-;",
+`ifndef MISTER_ANALOG_ONLY
 	"h3P3O[14],DDR3 Framebuffer,Off,On;",
 	"h3P3O[10],DDR3 FB Color,16,24;",
 	"h3P3O[11],VRAMViewer,Off,On;",
+`endif
 	"h3P3O[30],Sound,On,Off;",
 	"h3P3O[43],RepTimingSPUDMA,Off,On;",
 	"h3P3O[27],Textures,On,Off;",
@@ -296,7 +331,11 @@ parameter CONF_STR = {
 
 	"-   ;",
 	"R0,Reset;",
+`ifdef MISTER_ANALOG_ONLY
+	"J1,Triangle(NeGcon B),O(Gun Fire|NeGcon A),X(Gun B|NeGcon I),[](NeGcon II),Select,Start(Gun A),L1,R1,L2,R2,L3,R3,Savestates,Unused,Pause(Core),Toggle Dualshock;",
+`else
 	"J1,Triangle(NeGcon B),O(Gun Fire|NeGcon A),X(Gun B|NeGcon I),[](NeGcon II),Select,Start(Gun A),L1,R1,L2,R2,L3,R3,Savestates,Fastforward,Pause(Core),Toggle Dualshock;",
+`endif
 	"jn,X,A,B,Y,Select,Start,L,R;",
 	"I,",
 	"Load=DPAD Up|Save=Down|Slot=L+R,",
@@ -789,7 +828,7 @@ always @(posedge clk_1x) begin
       if (!padMode[1]) psx_info <= 8'd18;
    end else if (cdinfo_download_1 && ~cdinfo_download) begin
       // warning for every unsafe option
-      if (status[89] || status[80:79] > 0 || status[72] || status[15] || status[21] || status[77:75] > 0 || status[78] || status[85]) begin
+      if (force_480p || status[80:79] > 0 || status[72] || status[15] || status[21] || status[77:75] > 0 || status[78] || status[85]) begin
          psx_info_req <= 1;
          psx_info     <= 8'd24;
       end else if (status[40:39] == 2'b00) begin
@@ -927,7 +966,7 @@ psx
    .LIMITREADSPEED(status[78]),
    .IGNORECDDMATIMING(status[88]),
    .ditherOff(status[22]),
-   .interlaced480pHack(status[89]),
+   .interlaced480pHack(force_480p),
    .showGunCrosshairs(status[9]),
    .enableNeGconRumble(status[91]),
    .fpscountOn(status[28]),
@@ -945,7 +984,7 @@ psx
    .render24(status[84] && ~hack_480p),
    .drawSlow(status[90]),
    .syncVideoOut(syncVideoOut),
-   .syncInterlace(status[60]),
+   .syncInterlace(sync_hdmi),
    .rotate180(status[24]),
    .fixedVBlank(status[55] && ~hack_480p),
    .vCrop(hack_480p ? 2'b00 : status[4:3]),
@@ -1040,7 +1079,7 @@ psx
    .memcard2_dataIn (sd_buff_dout),
    .memcard2_dataOut(sd_buff_din3),
    // video
-   .videoout_on     (~status[14]),
+   .videoout_on     (~fb_mode),
    .isPal           (isPal),
    .pal60           (status[15]),
    .hsync           (hs),
@@ -1369,7 +1408,7 @@ wire [2:0] video_hResMode;
 wire ce_pix;
 wire [7:0] r,g,b;
 
-wire hack_480p = status[89];
+wire hack_480p = force_480p;
 
 typedef struct {
 	logic [7:0] red;
@@ -1392,7 +1431,7 @@ assign VGA_B    = video_gamma.blue;
 assign VGA_VS   = video_gamma.vs;
 assign VGA_HS   = video_gamma.hs;
 assign VGA_DE   = ~(video_gamma.vb | video_gamma.hb);
-assign VGA_F1   =  status[14] ? 1'b0 : video_aspect.interlace;
+assign VGA_F1   =  fb_mode ? 1'b0 : video_aspect.interlace;
 assign VGA_SL = 0;
 logic [11:0] aspect_x, aspect_y;
 
@@ -1403,8 +1442,8 @@ video_freak video_freak
 	.VGA_DE_IN(VGA_DE),
 	.VGA_DE(),
 
-	.ARX((!ar) ? ((status[54:53] == 1) ? 3 : (status[54:53] == 2) ? 5 : (status[54:53] == 3) ? 16 : status[11] ? 12'd2 : aspect_x) : (ar - 1'd1)),
-	.ARY((!ar) ? ((status[54:53] == 1) ? 2 : (status[54:53] == 2) ? 3 : (status[54:53] == 3) ?  9 : status[11] ? 12'd1 : aspect_y) : 12'd0),
+	.ARX((!ar) ? ((status[54:53] == 1) ? 3 : (status[54:53] == 2) ? 5 : (status[54:53] == 3) ? 16 : vram_view ? 12'd2 : aspect_x) : (ar - 1'd1)),
+	.ARY((!ar) ? ((status[54:53] == 1) ? 2 : (status[54:53] == 2) ? 3 : (status[54:53] == 3) ?  9 : vram_view ? 12'd1 : aspect_y) : 12'd0),
 	.CROP_SIZE(0),
 	.CROP_OFF(0),
 	.SCALE(status[35:34])
@@ -1485,7 +1524,9 @@ always_ff @(posedge CLK_VIDEO) if (CE_PIXEL) begin
 	video_aspect.blue <= (vbl || hbl) ? 8'd0 : b;
 	{aspect_x, aspect_y} <= video_isPal ? aspect_ratio_lut_pal[v_total] : aspect_ratio_lut_ntsc[v_total];
 
+`ifndef MISTER_ANALOG_ONLY
 	VGA_DISABLE <= fast_forward;
+`endif
 
 	h_pos <= h_pos + 1'd1;
 	if (~old_vb && vbl)
@@ -1526,6 +1567,9 @@ end
 
 assign gamma_bus[21] = 1;
 gamma_corr gamma(
+`ifdef PSX_COMPONENT_ACTIVE
+	.raw_rgb(COMPONENT_RGB),
+`endif
 	.clk_sys(gamma_bus[20]),
 	.clk_vid(CLK_VIDEO),
 	.ce_pix(CE_PIXEL),
@@ -1619,7 +1663,17 @@ wire [7:0]pad1ID;
 wire [7:0]pad2ID;
 wire [7:0]targetID;
 wire irq10Snac;
-wire csync;
+// GunCon samples the native XOR at clk_1x. Match the encoder delay before
+// that sample. YC bypasses the component encoder, including its four stages.
+`ifdef PSX_COMPONENT_ACTIVE
+reg [3:0] gun_sync_pipe = 0;
+always @(posedge CLK_VIDEO)
+    gun_sync_pipe <= {gun_sync_pipe[2:0], VGA_HS ^ VGA_VS};
+wire gun_sync = COMPONENT_YC ? VGA_HS ^ VGA_VS : gun_sync_pipe[3];
+`else
+wire gun_sync = VGA_HS ^ VGA_VS;
+`endif
+reg csync;
 wire MCtransfer;
 wire PStransfer;
 wire [7:0]PSdatalength;
@@ -1666,7 +1720,7 @@ begin
 		if ((pad1ID == 8'h63 || pad2ID == 8'h63) && (pad1ID != 8'h31 || pad2ID != 8'h31)) begin //quirk for guncon, irq is N/C in guncon. so using irq line and outputting csync on snac for g-con. only if justifier isn't connected
 			USER_OUT[6] <= ~csync;
 			irq10Snac   <= 1'b0;
-			csync       <= VGA_HS ^ VGA_VS;//real csync shifts HSync during VSync, should be close enough to work	with guncon
+			csync       <= gun_sync;//real csync shifts HSync during VSync, should be close enough to work	with guncon
 		end
 		else begin
 			USER_OUT[6] <= 1'b1;

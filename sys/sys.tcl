@@ -128,11 +128,13 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HDMI_LRCLK
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HDMI_MCLK
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HDMI_SCLK
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to HDMI_TX_*
+if {![info exists psx_native_only]} {
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_D[*]
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_DE
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_HS
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_VS
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to HDMI_TX_CLK
+}
 set_location_assignment PIN_U10 -to HDMI_I2C_SCL
 set_location_assignment PIN_AA4 -to HDMI_I2C_SDA
 set_location_assignment PIN_T13 -to HDMI_I2S
@@ -216,5 +218,15 @@ set_instance_assignment -name HPS_LOCATION HPSINTERFACEPERIPHERALI2C_X52_Y60_N11
 set_global_assignment -name PRE_FLOW_SCRIPT_FILE "quartus_sh:sys/build_id.tcl"
 
 set_global_assignment -name CDF_FILE jtag.cdf
+if {![info exists psx_native_only]} {
+    set_global_assignment -name QIP_FILE sys/hdmi.qip
+    if {[regexp -inline {[0-9]+} $::quartus(version)] eq "17"} {
+        set_global_assignment -name QIP_FILE sys/pll_hdmi.qip
+        set_global_assignment -name QIP_FILE sys/pll_cfg.qip
+    }
+} else {
+    set_global_assignment -name QIP_FILE sys/pll_cfg_native.qip
+}
 set_global_assignment -name QIP_FILE sys/sys.qip
+# End of framework sources
 

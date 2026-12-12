@@ -20,6 +20,12 @@ output        CE_PIXEL,
 output [12:0] VIDEO_ARX,
 output [12:0] VIDEO_ARY,
 
+`ifdef PSX_COMPONENT_ACTIVE
+output [23:0] COMPONENT_RGB,
+output        COMPONENT_NATIVE,
+output        COMPONENT_BLANK,
+input         COMPONENT_YC,
+`endif
 output  [7:0] VGA_R,
 output  [7:0] VGA_G,
 output  [7:0] VGA_B,

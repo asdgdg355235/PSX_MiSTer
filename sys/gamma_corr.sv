@@ -1,9 +1,13 @@
+`include "sys/component_config.vh"
 module gamma_corr
 (
 	input             clk_sys,
 	input             clk_vid,
 	input             ce_pix,
-	input             gamma_en,
+	`ifdef PSX_COMPONENT_ACTIVE
+    output reg [23:0] raw_rgb,
+`endif
+    input             gamma_en,
 	input             gamma_wr,
 	input       [9:0] gamma_wr_addr,
 	input       [7:0] gamma_value,
@@ -40,6 +44,9 @@ always @(posedge clk_vid) begin
 		hs <= HSync; vs <= VSync;
 		hb <= HBlank; vb <= VBlank;
 
+`ifdef PSX_COMPONENT_ACTIVE
+        raw_rgb <= {R_in,G_in,B_in};
+`endif
 		RGB_out  <= gamma_en ? {R_gamma,G_gamma,gamma} : {R_in,G_in,B_in};
 		HSync_out <= hs; VSync_out <= vs;
 		HBlank_out <= hb; VBlank_out <= vb;

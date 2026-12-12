@@ -121,6 +121,13 @@ end
 
 assign VGA_DE = vde & VGA_DE_IN;
 
+`ifdef MISTER_ANALOG_ONLY
+// The native DE/crop calculation above is independent of the scaled aspect ratio.
+always_comb begin
+    VIDEO_ARX = {1'b0, arxo};
+    VIDEO_ARY = {1'b0, aryo};
+end
+`else
 video_scale_int scale
 (
 	.CLK_VIDEO(CLK_VIDEO),
@@ -134,6 +141,7 @@ video_scale_int scale
 	.arx_o(VIDEO_ARX),
 	.ary_o(VIDEO_ARY)
 );
+`endif
 
 endmodule
 
